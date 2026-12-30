@@ -11,5 +11,5 @@ jobs:
       - run: dotnet publish Island.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Island
-          path: dist/Island.exe
+          name: U-Utilits
+          path: dist/U-Utilits.exe
