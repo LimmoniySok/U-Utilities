@@ -1,44 +1,88 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Ellipse = System.Windows.Shapes.Ellipse;
+using Rectangle = System.Windows.Shapes.Rectangle;
 
 namespace Island;
 
 static class Theme
 {
-    static readonly string FilePath = Path.Combine(Path.GetDirectoryName(Program.LogPath)!, "theme.txt");
-    public static readonly SolidColorBrush Accent = new(Colors.DeepSkyBlue);
-    public static readonly SolidColorBrush Back = new(Color.FromRgb(8, 8, 10));
-    static string accent = "#00BFFF", back = "#08080A";
+    static string FilePath => Path.Combine(Store.Dir, "settings.txt");
+    public static readonly SolidColorBrush Accent = new(), Back = new(), Card = new();
+    public static readonly LinearGradientBrush Edge = new() { StartPoint = new(0, 0), EndPoint = new(1, 1) };
+    public static bool Rainbow;
+    public static double X = double.NaN, Y = 0;
 
     static Color Parse(string s) => (Color)ColorConverter.ConvertFromString(s);
 
     public static void Load()
     {
-        try { var p = File.ReadAllText(FilePath).Split('|'); Apply(p[0], p[1]); }
-        catch { Apply(accent, back); }
+        Accent.Color = Parse("#E8601C"); Back.Color = Parse("#1C1D20"); Card.Color = Parse("#27292D");
+        try
+        {
+            var p = File.ReadAllText(FilePath).Split('|');
+            Accent.Color = Parse(p[0]); Back.Color = Parse(p[1]); Card.Color = Parse(p[2]); Rainbow = p[3] == "True";
+            X = double.Parse(p[4], CultureInfo.InvariantCulture); Y = double.Parse(p[5], CultureInfo.InvariantCulture);
+        }
+        catch { }
+        Apply();
     }
 
-    public static void Apply(string? a = null, string? b = null)
+    public static void Save()
     {
-        accent = a ?? accent; back = b ?? back;
-        Back.Color = Parse(back);
-        Accent.BeginAnimation(SolidColorBrush.ColorProperty, null);
-        if (accent == "rainbow")
-        {
-            var anim = new ColorAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(12), RepeatBehavior = RepeatBehavior.Forever };
-            string[] c = { "#FF4D6D", "#FFB703", "#52E07C", "#00BFFF", "#B56BFF", "#FF4D6D" };
-            for (int i = 0; i < c.Length; i++)
-                anim.KeyFrames.Add(new LinearColorKeyFrame(Parse(c[i]), KeyTime.FromPercent(i / 5.0)));
-            Timeline.SetDesiredFrameRate(anim, 15);
-            Accent.BeginAnimation(SolidColorBrush.ColorProperty, anim);
-        }
-        else Accent.Color = Parse(accent);
-        try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.WriteAllText(FilePath, accent + "|" + back); }
+        try { File.WriteAllText(FilePath, string.Join("|", Accent.Color, Back.Color, Card.Color, Rainbow, X.ToString(CultureInfo.InvariantCulture), Y.ToString(CultureInfo.InvariantCulture))); }
         catch (Exception ex) { Program.Log(ex); }
+    }
+
+    public static void Apply()
+    {
+        Edge.GradientStops.Clear();
+        Edge.RelativeTransform = Transform.Identity;
+        string[] c = { "#FF0055", "#FFD000", "#00FF85", "#00C8FF", "#B400FF", "#FF0055" };
+        for (int i = 0; i < c.Length; i++)
+            Edge.GradientStops.Add(new GradientStop(Rainbow ? Parse(c[i]) : Accent.Color, i / 5.0));
+        if (!Rainbow) return;
+        var turn = new RotateTransform(0, 0.5, 0.5);
+        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(4)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(spin, 20);
+        turn.BeginAnimation(RotateTransform.AngleProperty, spin);
+        Edge.RelativeTransform = turn;
+    }
+}
+
+// Квадрат выбора цвета: сверху оттенок, ниже насыщенность и яркость
+class Picker : StackPanel
+{
+    double hue;
+    public Picker(Action<Color> picked)
+    {
+        var hues = new LinearGradientBrush { EndPoint = new(1, 0) };
+        for (int i = 0; i <= 6; i++) hues.GradientStops.Add(new GradientStop(Hsv(i * 60, 1, 1), i / 6.0));
+        var bar = new Rectangle { Width = 260, Height = 18, Fill = hues, RadiusX = 8, RadiusY = 8, Margin = new Thickness(6) };
+        var square = new Grid { Width = 260, Height = 120 };
+        var baseColor = new Rectangle { Fill = new SolidColorBrush(Hsv(0, 1, 1)) };
+        square.Children.Add(baseColor);
+        square.Children.Add(new Rectangle { Fill = new LinearGradientBrush(Colors.White, Color.FromArgb(0, 255, 255, 255), 0) });
+        square.Children.Add(new Rectangle { Fill = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90) });
+        bar.MouseLeftButtonDown += (_, e) => { hue = Math.Clamp(e.GetPosition(bar).X / 260 * 360, 0, 360); baseColor.Fill = new SolidColorBrush(Hsv(hue, 1, 1)); };
+        square.MouseLeftButtonDown += (_, e) =>
+        {
+            var p = e.GetPosition(square);
+            picked(Hsv(hue, Math.Clamp(p.X / 260, 0, 1), Math.Clamp(1 - p.Y / 120, 0, 1)));
+        };
+        Children.Add(bar);
+        Children.Add(square);
+    }
+
+    static Color Hsv(double h, double s, double v)
+    {
+        byte F(int n) { var k = (n + h / 60) % 6; return (byte)(255 * (v - v * s * Math.Max(0, Math.Min(Math.Min(k, 4 - k), 1)))); }
+        return Color.FromRgb(F(5), F(3), F(1));
     }
 }
 
@@ -51,24 +95,31 @@ class SettingsModule : IModule
 
     public SettingsModule()
     {
-        var colors = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        foreach (var c in new[] { "#00BFFF", "#52E07C", "#FFB703", "#FF4D6D", "#B56BFF", "#FF7A2F", "#FFFFFF" })
+        var target = Theme.Accent;
+        var what = Ui.Text("Меняем: акцент и подсветку", 12, Brushes.Gray);
+        var picker = new Picker(c => { target.Color = c; Theme.Apply(); Theme.Save(); });
+        View = Ui.Card(
+            Ui.Row(
+                Ui.Button("Акцент", () => { target = Theme.Accent; what.Text = "Меняем: акцент и подсветку"; }),
+                Ui.Button("Фон", () => { target = Theme.Back; what.Text = "Меняем: фон"; }),
+                Ui.Button("Карточки", () => { target = Theme.Card; what.Text = "Меняем: карточки"; }),
+                Ui.Button("Перелив", () => { Theme.Rainbow = !Theme.Rainbow; Theme.Apply(); Theme.Save(); })),
+            what, picker,
+            Ui.Text("Папка данных: " + Store.Dir, 11, Brushes.Gray),
+            Ui.Row(Ui.Button("Перенести в другую папку", Move)));
+    }
+
+    static void Move()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog();
+        if (dialog.ShowDialog() != true) return;
+        try
         {
-            var b = Ui.Button("⬤", () => Theme.Apply(a: c));
-            b.Foreground = (Brush)new BrushConverter().ConvertFromString(c)!;
-            colors.Children.Add(b);
+            Store.MoveTo(dialog.FolderName);
+            MessageBox.Show("Готово. Программа закроется, запустите её снова.", "U-Utilits");
+            Application.Current.Shutdown();
         }
-        colors.Children.Add(Ui.Button("Перелив", () => Theme.Apply(a: "rainbow")));
-        var view = new StackPanel();
-        view.Children.Add(Ui.Text("Цвет акцента"));
-        view.Children.Add(colors);
-        view.Children.Add(Ui.Text("Фон островка"));
-        view.Children.Add(Ui.Row(
-            Ui.Button("Чёрный", () => Theme.Apply(b: "#08080A")),
-            Ui.Button("Синий", () => Theme.Apply(b: "#0D1B2E")),
-            Ui.Button("Фиолетовый", () => Theme.Apply(b: "#1E1030")),
-            Ui.Button("Зелёный", () => Theme.Apply(b: "#0C2018"))));
-        View = view;
+        catch (Exception ex) { MessageBox.Show("Не удалось перенести: " + ex.Message, "U-Utilits"); }
     }
 }
 
@@ -102,13 +153,13 @@ class Wheel : StackPanel
 // Кольцо прогресса для таймера
 class Ring : Grid
 {
-    readonly Ellipse arc = new() { Stroke = Theme.Accent, StrokeThickness = 8, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(-90) };
-    public readonly TextBlock Label = Ui.Text("00:00", 26);
+    readonly Ellipse arc = new() { Stroke = Theme.Accent, StrokeThickness = 16, StrokeDashCap = PenLineCap.Round, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(-90) };
+    public readonly TextBlock Label = Ui.Text("00:00", 36);
 
     public Ring()
     {
-        Width = Height = 130;
-        Children.Add(new Ellipse { Stroke = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), StrokeThickness = 8 });
+        Width = Height = 180;
+        Children.Add(new Ellipse { Fill = Theme.Back, Stroke = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)), StrokeThickness = 16 });
         Children.Add(arc);
         Label.HorizontalAlignment = HorizontalAlignment.Center;
         Children.Add(Label);
@@ -118,6 +169,6 @@ class Ring : Grid
     public void Set(double part)
     {
         arc.Visibility = part > 0 ? Visibility.Visible : Visibility.Hidden;
-        arc.StrokeDashArray = new DoubleCollection { Math.PI * 122 / 8 * part, 100 };
+        arc.StrokeDashArray = new DoubleCollection { Math.PI * 164 / 16 * part, 100 };
     }
 }

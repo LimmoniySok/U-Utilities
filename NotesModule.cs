@@ -8,7 +8,7 @@ namespace Island;
 
 class NotesModule : IModule
 {
-    static readonly string Root = Path.GetDirectoryName(Program.LogPath)!;
+    static readonly string Root = Store.Dir;
     static readonly string Dir = Path.Combine(Root, "notes");
 
     public string Title => "Заметки";
@@ -31,7 +31,10 @@ class NotesModule : IModule
             Ui.Button("Создать", () => Safe(Create)),
             Ui.Button("Удалить", () => Safe(Delete)),
             Ui.Button("Папка", () => Safe(() => Process.Start(new ProcessStartInfo(Dir) { UseShellExecute = true })))));
-        view.Children.Add(Ui.Row(files, editor));
+        view.Children.Add(Ui.Row(
+            Ui.Primary("Переименовать", () => Safe(() => Rename(Clean()))),
+            Ui.Button("★ Важная", () => Safe(() => Rename(open!.StartsWith("★ ") ? open[2..] : "★ " + open)))));
+        view.Children.Add(Ui.Card(Ui.Row(files, editor)));
         View = view;
         files.SelectionChanged += (_, _) => Safe(() => Show(files.SelectedItem as string));
         editor.LostFocus += (_, _) => Tick();
@@ -54,7 +57,7 @@ class NotesModule : IModule
     void Reload()
     {
         files.Items.Clear();
-        foreach (var f in Directory.GetFiles(Dir, "*.txt")) files.Items.Add(Path.GetFileNameWithoutExtension(f));
+        foreach (var f in Directory.GetFiles(Dir, "*.txt").OrderByDescending(f => Path.GetFileName(f).StartsWith("★")).ThenBy(f => f)) files.Items.Add(Path.GetFileNameWithoutExtension(f));
     }
 
     void Show(string? n)
@@ -66,9 +69,22 @@ class NotesModule : IModule
         editor.IsEnabled = n != null;
     }
 
+    string Clean() => string.Concat(name.Text.Split(Path.GetInvalidFileNameChars())).Trim();
+
+    void Rename(string n)
+    {
+        if (open == null || n == "" || n == open) return;
+        Tick();
+        File.Move(PathOf(open), PathOf(n));
+        open = null;
+        name.Text = "";
+        Reload();
+        files.SelectedItem = n;
+    }
+
     void Create()
     {
-        var n = string.Concat(name.Text.Split(Path.GetInvalidFileNameChars())).Trim();
+        var n = Clean();
         if (n == "") n = "Заметка " + DateTime.Now.ToString("dd.MM HH-mm-ss");
         if (!File.Exists(PathOf(n))) File.WriteAllText(PathOf(n), "");
         name.Text = "";

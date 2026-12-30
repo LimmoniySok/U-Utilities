@@ -26,7 +26,7 @@ class Alarm
 
 class AlarmModule : IModule
 {
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "U-Utilits");
+    static readonly string Dir = Store.Dir;
     static readonly string FilePath = Path.Combine(Dir, "alarms.json");
 
     public string Title => "Будильник";
@@ -45,19 +45,15 @@ class AlarmModule : IModule
         string[] names = { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" };
         for (int i = 0; i < 7; i++)
         {
-            var box = new CheckBox { Content = names[i], Tag = (DayOfWeek)((i + 1) % 7), Foreground = Brushes.White, Margin = new Thickness(4) };
+            var box = new CheckBox { Content = names[i], Tag = (DayOfWeek)((i + 1) % 7), Style = (Style)Ui.Styles["chip"] };
             days.Add(box);
             week.Children.Add(box);
         }
         var view = new StackPanel();
-        view.Children.Add(Ui.Row(hour, Ui.Text(":", 30), minute));
-        view.Children.Add(Ui.Row(label, Ui.Button("Добавить", AddFromInput)));
-        view.Children.Add(week);
-        view.Children.Add(Ui.Row(
-            Ui.Button("Через 5 мин", () => In(5, "Таймер")),
-            Ui.Button("Через 15 мин", () => In(15, "Таймер")),
-            Ui.Button("Через 30 мин", () => In(30, "Таймер"))));
-        view.Children.Add(new ScrollViewer { Content = list, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        view.Children.Add(Ui.Card(Ui.Row(hour, Ui.Text(":", 36), minute), week,
+            Ui.Row(label, Ui.Primary("+ Будильник", AddFromInput)),
+            Ui.Row(Ui.Button("+5 мин", () => In(5, "Таймер")), Ui.Button("+15 мин", () => In(15, "Таймер")), Ui.Button("+30 мин", () => In(30, "Таймер")))));
+        view.Children.Add(Ui.Card(new ScrollViewer { Content = list, MaxHeight = 110, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
         View = view;
         Draw();
     }

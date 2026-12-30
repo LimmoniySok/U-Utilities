@@ -15,7 +15,7 @@ class MediaModule : IModule
 
     readonly TextBlock title = Ui.Text("Ничего не играет", 15);
     readonly TextBlock artist = Ui.Text("Включите трек в браузере или плеере", 12, Brushes.Gray);
-    readonly Image cover = new() { Width = 64, Height = 64, Margin = new Thickness(0, 0, 12, 0) };
+    readonly Image cover = new() { Width = 100, Height = 100, Stretch = Stretch.UniformToFill, Clip = new RectangleGeometry(new Rect(0, 0, 100, 100), 18, 18), Margin = new Thickness(0, 0, 12, 0) };
     readonly Button play;
     GlobalSystemMediaTransportControlsSessionManager? manager;
     string lastTrack = "";
@@ -24,12 +24,13 @@ class MediaModule : IModule
 
     public MediaModule()
     {
-        play = Ui.Button("▶", () => Control(s => s.TryTogglePlayPauseAsync().AsTask()));
-        var info = new StackPanel { Width = 290, VerticalAlignment = VerticalAlignment.Center };
+        play = Ui.Primary("▶", () => Control(s => s.TryTogglePlayPauseAsync().AsTask()));
+        var info = new StackPanel { Width = 280, VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(title);
         info.Children.Add(artist);
         var view = new StackPanel();
-        view.Children.Add(Ui.Row(cover, info));
+        view.Children.Add(Ui.Card(Ui.Row(cover, info)));
+        play.FontSize = 22; play.MinWidth = 80;
         view.Children.Add(Ui.Row(
             Ui.Button("⏮", () => Control(s => s.TrySkipPreviousAsync().AsTask())),
             play,

@@ -21,9 +21,9 @@ class TimerModule : IModule
     public TimerModule()
     {
         var view = new StackPanel();
-        view.Children.Add(Ui.Row(minutes, ring));
+        view.Children.Add(Ui.Card(Ui.Row(minutes, ring)));
         view.Children.Add(Ui.Row(
-            Ui.Button("Старт", () => Start(minutes.Value)),
+            Ui.Primary("Старт", () => Start(minutes.Value)),
             Ui.Button("Пауза / дальше", () =>
             {
                 if (end != null) { left = end.Value - DateTime.Now; end = null; }

@@ -13,39 +13,84 @@ class IslandWindow : Window
 
     readonly IModule[] modules = { new MediaModule(), new AlarmModule(), new TimerModule(), new CalendarModule(), new NotesModule(), new SettingsModule() };
     bool hidden, closing;
+    const double W = 480, H = 700;
+    double cx, cy;
+    readonly Border island, header;
+    readonly StackPanel root = new();
     System.Windows.Forms.NotifyIcon? tray;
     readonly TextBlock pill = Ui.Text();
-    readonly StackPanel panel = new() { Visibility = Visibility.Collapsed, Width = 440 };
+    readonly StackPanel panel = new() { Visibility = Visibility.Collapsed };
     readonly ContentControl content = new() { Focusable = false, Margin = new Thickness(0, 8, 0, 0) };
 
     public IslandWindow()
     {
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
         Topmost = true; ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize;
-        SizeToContent = SizeToContent.WidthAndHeight; Top = 4;
+        Width = W; Height = H; // окно не меняет размер: прозрачные места пропускают клики
+        Resources = Ui.Styles;
         FontFamily = new FontFamily("Segoe UI Variable, Segoe UI");
-        SizeChanged += (_, _) => Left = (SystemParameters.PrimaryScreenWidth - ActualWidth) / 2;
 
         var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        foreach (var m in modules) tabs.Children.Add(Ui.Button(m.Title, () => content.Content = m.View));
+        var buttons = new List<Button>();
+        foreach (var m in modules)
+        {
+            Button b = null!;
+            b = Ui.Button(m.Title, () =>
+            {
+                content.Content = m.View;
+                foreach (var other in buttons) other.ClearValue(BackgroundProperty);
+                b.Background = Theme.Accent;
+            });
+            buttons.Add(b);
+            tabs.Children.Add(b);
+        }
+        buttons[0].Background = Theme.Accent;
+        content.Content = modules[0].View;
         var hide = Ui.Button("—", () => Toggle());
         hide.ToolTip = "Скрыть (вернуть можно из трея)";
         tabs.Children.Add(hide);
-        content.Content = modules[0].View;
         panel.Children.Add(tabs);
         panel.Children.Add(content);
 
         pill.HorizontalAlignment = HorizontalAlignment.Center;
-        pill.MaxWidth = 360;
-        var root = new StackPanel();
-        root.Children.Add(pill);
+        pill.FontSize = 14;
+        header = new Border { Background = Brushes.Transparent, Height = 26, Child = pill, Cursor = Cursors.SizeAll };
+        root.Children.Add(header);
         root.Children.Add(panel);
-        var island = new Border
+        island = new Border
         {
-            Background = Theme.Back, BorderBrush = Theme.Accent, BorderThickness = new Thickness(1.5),
-            CornerRadius = new CornerRadius(20), Padding = new Thickness(18, 8, 18, 10),
-            MinWidth = 180, Child = root, ContextMenu = BuildMenu()
+            Background = Theme.Back, BorderBrush = Theme.Edge, BorderThickness = new Thickness(3),
+            CornerRadius = new CornerRadius(24), Padding = new Thickness(10, 6, 10, 6),
+            Width = 240, Child = root, ContextMenu = BuildMenu()
         };
+
+        island.MouseEnter += (_, _) => Expand(true);
+        island.MouseLeave += (_, _) => { if (!header.IsMouseCaptured && (Keyboard.FocusedElement is not TextBox || !IsActive)) Expand(false); };
+        Deactivated += (_, _) => { if (!island.IsMouseOver) Expand(false); };
+
+        Point start = default, from = default;
+        header.MouseLeftButtonDown += (_, e) => { start = Screen(e); from = new Point(cx, cy); header.CaptureMouse(); };
+        header.MouseMove += (_, e) =>
+        {
+            if (!header.IsMouseCaptured) return;
+            var d = Screen(e) - start;
+            cx = from.X + d.X; cy = from.Y + d.Y;
+            Place();
+        };
+        header.MouseLeftButtonUp += (_, _) =>
+        {
+            header.ReleaseMouseCapture();
+            var a = SystemParameters.WorkArea;
+            if (cx - a.Left < 160) cx = a.Left + 120;
+            if (a.Right - cx < 160) cx = a.Right - 120;
+            if (cy - a.Top < 40) cy = a.Top + 2;
+            if (a.Bottom - cy < 90) cy = a.Bottom - 48;
+            Place();
+            Theme.X = cx; Theme.Y = cy; Theme.Save();
+        };
+        cx = double.IsNaN(Theme.X) ? SystemParameters.PrimaryScreenWidth / 2 : Theme.X;
+        cy = Theme.Y;
+        Place();
         Content = island;
         SourceInitialized += (_, _) =>
         {
@@ -100,7 +145,31 @@ class IslandWindow : Window
     void Expand(bool on)
     {
         panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        pill.Margin = new Thickness(0, 0, 0, on ? 8 : 0);
+        island.Width = on ? 466 : 240;
+    }
+
+    Point Screen(MouseEventArgs e) =>
+        PresentationSource.FromVisual(this)!.CompositionTarget.TransformFromDevice.Transform(PointToScreen(e.GetPosition(this)));
+
+    // cx, cy — центр и верх свёрнутого островка; у краёв и внизу он раскрывается внутрь экрана
+    void Place()
+    {
+        double l = SystemParameters.VirtualScreenLeft, t = SystemParameters.VirtualScreenTop;
+        double r = l + SystemParameters.VirtualScreenWidth, b = t + SystemParameters.VirtualScreenHeight;
+        cx = Math.Clamp(cx, l + 120, r - 120);
+        cy = Math.Clamp(cy, t, b - 48);
+        var h = cx - l < W / 2 ? HorizontalAlignment.Left : r - cx < W / 2 ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        bool bottom = cy > t + (b - t) / 2;
+        island.HorizontalAlignment = h;
+        island.VerticalAlignment = bottom ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        Left = h == HorizontalAlignment.Left ? cx - 120 : h == HorizontalAlignment.Right ? cx + 120 - W : cx - W / 2;
+        Top = bottom ? cy + 46 - H : cy;
+        // внизу шапка остаётся у нижнего края
+        if (root.Children.IndexOf(header) != (bottom ? 1 : 0))
+        {
+            root.Children.Remove(header);
+            root.Children.Insert(bottom ? 1 : 0, header);
+        }
     }
 
     void Refresh()

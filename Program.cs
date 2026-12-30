@@ -7,8 +7,7 @@ namespace Island;
 
 static class Program
 {
-    public static readonly string LogPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "U-Utilits", "log.txt");
+    public static string LogPath => Path.Combine(Store.Dir, "log.txt");
     static bool shown;
 
     public static void Log(object message)

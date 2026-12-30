@@ -10,13 +10,46 @@ namespace Island;
 
 class CalendarModule : IModule
 {
-    static readonly string FilePath = Path.Combine(Path.GetDirectoryName(Program.LogPath)!, "calendar.json");
+    static readonly string FilePath = Path.Combine(Store.Dir, "calendar.json");
+    static readonly string RemindPath = Path.Combine(Store.Dir, "reminders.json");
+    Dictionary<string, DateTime> reminders = new(); // дата → когда напомнить
+    readonly Wheel hour = new(0, 23, 9), minute = new(0, 59, 0);
     static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
     public string Title => "Календарь";
     public FrameworkElement View { get; }
     public string? Status => null;
-    public void Tick() { }
+    public void Tick()
+    {
+        foreach (var (key, when) in reminders.Where(r => r.Value <= DateTime.Now).ToList())
+        {
+            reminders.Remove(key);
+            SaveReminders();
+            Toast(key, plans.GetValueOrDefault(key, "Запланированное событие"));
+        }
+    }
+
+    void SaveReminders()
+    {
+        try { File.WriteAllText(RemindPath, JsonSerializer.Serialize(reminders)); }
+        catch (Exception ex) { Program.Log(ex); }
+    }
+
+    // Уведомление в правом нижнем углу
+    void Toast(string key, string text)
+    {
+        var w = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false, ShowActivated = false, Width = 320, SizeToContent = SizeToContent.Height };
+        var body = Ui.Text(text, 15);
+        body.TextWrapping = TextWrapping.Wrap;
+        var card = Ui.Card(Ui.Text("🔔 Напоминание", 12, Theme.Accent), body, Ui.Row(
+            Ui.Button("Через 10 минут", () => { reminders[key] = DateTime.Now.AddMinutes(10); SaveReminders(); w.Close(); }),
+            Ui.Primary("Готово", w.Close)));
+        card.BorderBrush = Theme.Accent; card.BorderThickness = new Thickness(2);
+        w.Content = card;
+        w.Loaded += (_, _) => { w.Left = SystemParameters.WorkArea.Right - w.ActualWidth - 12; w.Top = SystemParameters.WorkArea.Bottom - w.ActualHeight - 12; };
+        System.Media.SystemSounds.Asterisk.Play();
+        w.Show();
+    }
 
     readonly Dictionary<string, string> plans = new();
     readonly UniformGrid grid = new() { Columns = 7 };
@@ -33,6 +66,9 @@ class CalendarModule : IModule
         try { if (File.Exists(FilePath)) plans = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath))!; }
         catch (Exception ex) { canSave = false; plan.IsReadOnly = true; Program.Log(ex); }
 
+        try { if (File.Exists(RemindPath)) reminders = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(File.ReadAllText(RemindPath))!; }
+        catch (Exception ex) { Program.Log(ex); }
+
         var view = new StackPanel();
         view.Children.Add(Ui.Row(
             Ui.Button("‹", () => { shown = shown.AddMonths(-1); Draw(); }), month,
@@ -40,6 +76,18 @@ class CalendarModule : IModule
         view.Children.Add(grid);
         view.Children.Add(chosen);
         view.Children.Add(plan);
+        hour.Orientation = minute.Orientation = Orientation.Horizontal;
+        hour.Width = minute.Width = double.NaN;
+        view.Children.Add(Ui.Row(hour, minute));
+        view.Children.Add(Ui.Row(
+            Ui.Primary("🔔 Напомнить", () =>
+            {
+                var when = day.Date + new TimeSpan(hour.Value, minute.Value, 0);
+                if (when <= DateTime.Now) { chosen.Text = "Это время уже прошло"; return; }
+                reminders[Key(day)] = when; SaveReminders();
+                chosen.Text = $"Напомню {when:dd.MM в HH:mm}";
+            }),
+            Ui.Button("Отменить", () => { reminders.Remove(Key(day)); SaveReminders(); Select(day); })));
         View = view;
         plan.TextChanged += (_, _) => { if (!loading) Save(); };
         plan.LostFocus += (_, _) => Draw();
