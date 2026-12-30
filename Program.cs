@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Island;
 
@@ -39,6 +40,8 @@ static class Program
         {
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             var app = new Application();
+            // без этого первый await вернётся в чужой поток и программа упадёт
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
             app.DispatcherUnhandledException += (_, e) => { e.Handled = true; Report(e.Exception); };
             Log("Запуск");
             Theme.Load();
