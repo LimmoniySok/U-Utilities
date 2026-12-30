@@ -1,51 +1,52 @@
-using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace Island;
 
 class NotesModule : IModule
 {
-    static readonly string Root = Store.Dir;
-    static readonly string Dir = Path.Combine(Root, "notes");
-
+    static string Dir => Path.Combine(Store.Dir, "notes");
     public string Title => "Заметки";
-    public FrameworkElement View { get; }
+    public FrameworkElement View => host;
     public string? Status => null;
 
-    static readonly Brush Dark = new SolidColorBrush(Color.FromRgb(38, 38, 43));
-    readonly ListBox files = new() { Width = 130, Height = 180, Background = Dark, Foreground = Brushes.White };
-    readonly TextBox editor = new() { Width = 290, Height = 180, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsEnabled = false, Background = Dark, Foreground = Brushes.White, CaretBrush = Brushes.White, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    readonly TextBox name = new() { Width = 150, Margin = new Thickness(3), ToolTip = "Название новой заметки" };
+    readonly ContentControl host = new() { Focusable = false };
+    readonly DockPanel gallery = new() { Height = 460 }, page = new() { Height = 460 };
+    readonly WrapPanel cards = new();
+    readonly TextBox search = new() { Width = 250, ToolTip = "Поиск" }, title = new() { FontSize = 18, Margin = new Thickness(0, 4, 0, 6) };
+    readonly TextBox editor = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 14, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    readonly Button star;
     string? open;
     string saved = "";
 
     static string PathOf(string n) => Path.Combine(Dir, n + ".txt");
+    static void Top(DockPanel panel, UIElement e) { DockPanel.SetDock(e, Dock.Top); panel.Children.Add(e); }
 
     public NotesModule()
     {
-        var view = new StackPanel();
-        view.Children.Add(Ui.Row(name,
-            Ui.Button("Создать", () => Safe(Create)),
-            Ui.Button("Удалить", () => Safe(Delete)),
-            Ui.Button("Папка", () => Safe(() => Process.Start(new ProcessStartInfo(Dir) { UseShellExecute = true })))));
-        view.Children.Add(Ui.Row(
-            Ui.Primary("Переименовать", () => Safe(() => Rename(Clean()))),
-            Ui.Button("★ Важная", () => Safe(() => Rename(open!.StartsWith("★ ") ? open[2..] : "★ " + open)))));
-        view.Children.Add(Ui.Card(Ui.Row(files, editor)));
-        View = view;
-        files.SelectionChanged += (_, _) => Safe(() => Show(files.SelectedItem as string));
-        editor.LostFocus += (_, _) => Tick();
-        Application.Current.Exit += (_, _) => Tick();
-        Safe(() =>
+        star = Ui.Button("☆", () => Safe(() => { Leave(); Rename(open!.StartsWith("★ ") ? open[2..] : "★ " + open); }));
+        Top(gallery, Ui.Row(search, Ui.Primary("+ Новая", () => Safe(() =>
         {
-            Directory.CreateDirectory(Dir);
-            var old = Path.Combine(Root, "notes.txt"); // заметки из версии 2.0
-            if (File.Exists(old) && !File.Exists(PathOf("Старые заметки"))) File.Move(old, PathOf("Старые заметки"));
-            Reload();
-        });
+            var n = "Заметка " + DateTime.Now.ToString("dd.MM HH-mm-ss");
+            File.WriteAllText(PathOf(n), "");
+            Open(n);
+        }))));
+        gallery.Children.Add(new ScrollViewer { Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Top(page, Ui.Row(Ui.Button("← Все", () => Safe(() => { Leave(); Gallery(); })), star, Ui.Button("Удалить", () => Safe(() =>
+        {
+            if (MessageBox.Show($"Удалить «{open}»?", "U-Utilits", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            File.Delete(PathOf(open!));
+            open = null;
+            Gallery();
+        }))));
+        Top(page, title);
+        page.Children.Add(editor);
+        search.TextChanged += (_, _) => Safe(Gallery);
+        title.LostFocus += (_, _) => Safe(Leave);
+        editor.LostFocus += (_, _) => Tick();
+        Application.Current.Exit += (_, _) => Safe(Leave);
+        Safe(() => { Directory.CreateDirectory(Dir); Gallery(); });
     }
 
     static void Safe(Action a)
@@ -54,52 +55,50 @@ class NotesModule : IModule
         catch (Exception ex) { Program.Log(ex); MessageBox.Show(ex.Message, "U-Utilits"); }
     }
 
-    void Reload()
+    void Gallery()
     {
-        files.Items.Clear();
-        foreach (var f in Directory.GetFiles(Dir, "*.txt").OrderByDescending(f => Path.GetFileName(f).StartsWith("★")).ThenBy(f => f)) files.Items.Add(Path.GetFileNameWithoutExtension(f));
+        host.Content = gallery;
+        cards.Children.Clear();
+        foreach (var f in Directory.GetFiles(Dir, "*.txt").OrderByDescending(f => Path.GetFileName(f).StartsWith("★")).ThenByDescending(x => File.GetLastWriteTime(x)))
+        {
+            var n = Path.GetFileNameWithoutExtension(f);
+            var text = File.ReadAllText(f);
+            if (!(n + text).Contains(search.Text, StringComparison.CurrentCultureIgnoreCase)) continue;
+            var preview = Ui.Text(text.Length > 90 ? text[..90] + "…" : text, 11, System.Windows.Media.Brushes.Gray);
+            preview.TextWrapping = TextWrapping.Wrap;
+            preview.Height = 48;
+            var card = Ui.Card(Ui.Text(n, 14, n.StartsWith("★") ? Theme.Accent : null), preview, Ui.Text(File.GetLastWriteTime(f).ToString("dd.MM.yyyy"), 10, Theme.Accent));
+            card.Width = 174;
+            card.Margin = new Thickness(4);
+            card.Cursor = System.Windows.Input.Cursors.Hand;
+            card.MouseLeftButtonUp += (_, _) => Safe(() => Open(n));
+            cards.Children.Add(card);
+        }
     }
 
-    void Show(string? n)
+    void Open(string n)
     {
-        Tick();
-        open = null;
-        editor.Text = saved = n == null ? "" : File.ReadAllText(PathOf(n));
         open = n;
-        editor.IsEnabled = n != null;
+        editor.Text = saved = File.ReadAllText(PathOf(n));
+        title.Text = n.StartsWith("★ ") ? n[2..] : n;
+        star.Content = n.StartsWith("★ ") ? "★" : "☆";
+        host.Content = page;
     }
 
-    string Clean() => string.Concat(name.Text.Split(Path.GetInvalidFileNameChars())).Trim();
+    // Сохраняет текст и новое название
+    void Leave()
+    {
+        if (open == null) return;
+        Tick();
+        var n = string.Concat(title.Text.Split(Path.GetInvalidFileNameChars())).Trim();
+        if (n != "") Rename(open.StartsWith("★ ") ? "★ " + n : n);
+    }
 
     void Rename(string n)
     {
-        if (open == null || n == "" || n == open) return;
-        Tick();
+        if (open == null || n == open) return;
         File.Move(PathOf(open), PathOf(n));
-        open = null;
-        name.Text = "";
-        Reload();
-        files.SelectedItem = n;
-    }
-
-    void Create()
-    {
-        var n = Clean();
-        if (n == "") n = "Заметка " + DateTime.Now.ToString("dd.MM HH-mm-ss");
-        if (!File.Exists(PathOf(n))) File.WriteAllText(PathOf(n), "");
-        name.Text = "";
-        Tick();
-        Reload();
-        files.SelectedItem = n;
-    }
-
-    void Delete()
-    {
-        if (open == null || MessageBox.Show($"Удалить «{open}»?", "U-Utilits", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-        File.Delete(PathOf(open));
-        open = null;
-        Reload();
-        Show(null);
+        Open(n);
     }
 
     public void Tick()

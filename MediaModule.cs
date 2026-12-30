@@ -25,7 +25,7 @@ class MediaModule : IModule
     public MediaModule()
     {
         play = Ui.Primary("▶", () => Control(s => s.TryTogglePlayPauseAsync().AsTask()));
-        var info = new StackPanel { Width = 280, VerticalAlignment = VerticalAlignment.Center };
+        var info = new StackPanel { Width = 230, VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(title);
         info.Children.Add(artist);
         var view = new StackPanel();

@@ -64,22 +64,32 @@ class Picker : StackPanel
         var hues = new LinearGradientBrush { EndPoint = new(1, 0) };
         for (int i = 0; i <= 6; i++) hues.GradientStops.Add(new GradientStop(Hsv(i * 60, 1, 1), i / 6.0));
         var bar = new Rectangle { Width = 260, Height = 18, Fill = hues, RadiusX = 8, RadiusY = 8, Margin = new Thickness(6) };
-        var square = new Grid { Width = 260, Height = 120 };
+        var square = new Grid { Width = 260, Height = 120, Background = Brushes.Transparent };
         var baseColor = new Rectangle { Fill = new SolidColorBrush(Hsv(0, 1, 1)) };
         square.Children.Add(baseColor);
         square.Children.Add(new Rectangle { Fill = new LinearGradientBrush(Colors.White, Color.FromArgb(0, 255, 255, 255), 0) });
         square.Children.Add(new Rectangle { Fill = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90) });
-        bar.MouseLeftButtonDown += (_, e) => { hue = Math.Clamp(e.GetPosition(bar).X / 260 * 360, 0, 360); baseColor.Fill = new SolidColorBrush(Hsv(hue, 1, 1)); };
-        square.MouseLeftButtonDown += (_, e) =>
+        var dot = new Ellipse { Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 3 };
+        var layer = new Canvas { IsHitTestVisible = false };
+        layer.Children.Add(dot);
+        square.Children.Add(layer);
+        Point at = new(200, 20);
+        void Move(Point p)
         {
-            var p = e.GetPosition(square);
-            picked(Hsv(hue, Math.Clamp(p.X / 260, 0, 1), Math.Clamp(1 - p.Y / 120, 0, 1)));
-        };
+            at = new Point(Math.Clamp(p.X, 0, 260), Math.Clamp(p.Y, 0, 120));
+            Canvas.SetLeft(dot, at.X - 7); Canvas.SetTop(dot, at.Y - 7);
+        }
+        void Pick() => picked(Hsv(hue, at.X / 260, 1 - at.Y / 120));
+        Move(at);
+        bar.MouseLeftButtonDown += (_, e) => { hue = Math.Clamp(e.GetPosition(bar).X / 260 * 360, 0, 360); baseColor.Fill = new SolidColorBrush(Hsv(hue, 1, 1)); Pick(); };
+        square.MouseLeftButtonDown += (_, e) => { square.CaptureMouse(); Move(e.GetPosition(square)); Pick(); };
+        square.MouseMove += (_, e) => { if (square.IsMouseCaptured) { Move(e.GetPosition(square)); Pick(); } };
+        square.MouseLeftButtonUp += (_, _) => square.ReleaseMouseCapture();
         Children.Add(bar);
         Children.Add(square);
     }
 
-    static Color Hsv(double h, double s, double v)
+    public static Color Hsv(double h, double s, double v)
     {
         byte F(int n) { var k = (n + h / 60) % 6; return (byte)(255 * (v - v * s * Math.Max(0, Math.Min(Math.Min(k, 4 - k), 1)))); }
         return Color.FromRgb(F(5), F(3), F(1));
@@ -105,6 +115,14 @@ class SettingsModule : IModule
                 Ui.Button("Карточки", () => { target = Theme.Card; what.Text = "Меняем: карточки"; }),
                 Ui.Button("Перелив", () => { Theme.Rainbow = !Theme.Rainbow; Theme.Apply(); Theme.Save(); })),
             what, picker,
+            Ui.Row(Ui.Primary("✨ Предложить дизайн", () =>
+            {
+                var h = Random.Shared.Next(360);
+                Theme.Accent.Color = Picker.Hsv(h, 0.75, 0.95);
+                Theme.Back.Color = Picker.Hsv(h, 0.25, 0.11);
+                Theme.Card.Color = Picker.Hsv(h, 0.2, 0.18);
+                Theme.Apply(); Theme.Save();
+            })),
             Ui.Text("Папка данных: " + Store.Dir, 11, Brushes.Gray),
             Ui.Row(Ui.Button("Перенести в другую папку", Move)));
     }

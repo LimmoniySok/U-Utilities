@@ -11,15 +11,17 @@ class IslandWindow : Window
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    readonly IModule[] modules = { new MediaModule(), new AlarmModule(), new TimerModule(), new CalendarModule(), new NotesModule(), new SettingsModule() };
+    readonly IModule[] modules = { new MediaModule(), new AlarmModule(), new TimerModule(), new CalendarModule(), new NotesModule(), new ClickerModule(), new SettingsModule() };
     bool hidden, closing;
-    const double W = 480, H = 700;
+    const double W = 540, H = 700;
+    bool pinned, side;
+    double offset;
     double cx, cy;
     readonly Border island, header;
     readonly StackPanel root = new();
     System.Windows.Forms.NotifyIcon? tray;
     readonly TextBlock pill = Ui.Text();
-    readonly StackPanel panel = new() { Visibility = Visibility.Collapsed };
+    readonly DockPanel panel = new() { Visibility = Visibility.Collapsed };
     readonly ContentControl content = new() { Focusable = false, Margin = new Thickness(0, 8, 0, 0) };
 
     public IslandWindow()
@@ -30,7 +32,7 @@ class IslandWindow : Window
         Resources = Ui.Styles;
         FontFamily = new FontFamily("Segoe UI Variable, Segoe UI");
 
-        var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        var tabs = new StackPanel { Width = 108, Margin = new Thickness(0, 0, 6, 0) };
         var buttons = new List<Button>();
         foreach (var m in modules)
         {
@@ -46,14 +48,13 @@ class IslandWindow : Window
         }
         buttons[0].Background = Theme.Accent;
         content.Content = modules[0].View;
-        var hide = Ui.Button("—", () => Toggle());
-        hide.ToolTip = "Скрыть (вернуть можно из трея)";
-        tabs.Children.Add(hide);
+        tabs.Children.Add(Ui.Button("— Скрыть", () => Toggle()));
+        DockPanel.SetDock(tabs, Dock.Left);
         panel.Children.Add(tabs);
         panel.Children.Add(content);
 
         pill.HorizontalAlignment = HorizontalAlignment.Center;
-        pill.FontSize = 14;
+        pill.FontSize = 14; pill.TextAlignment = TextAlignment.Center; pill.VerticalAlignment = VerticalAlignment.Center;
         header = new Border { Background = Brushes.Transparent, Height = 26, Child = pill, Cursor = Cursors.SizeAll };
         root.Children.Add(header);
         root.Children.Add(panel);
@@ -65,8 +66,8 @@ class IslandWindow : Window
         };
 
         island.MouseEnter += (_, _) => Expand(true);
-        island.MouseLeave += (_, _) => { if (!header.IsMouseCaptured && (Keyboard.FocusedElement is not TextBox || !IsActive)) Expand(false); };
-        Deactivated += (_, _) => { if (!island.IsMouseOver) Expand(false); };
+        island.MouseLeave += (_, _) => { if (!pinned && !header.IsMouseCaptured && (Keyboard.FocusedElement is not TextBox || !IsActive)) Expand(false); };
+        Deactivated += (_, _) => { if (!pinned && !island.IsMouseOver) Expand(false); };
 
         Point start = default, from = default;
         header.MouseLeftButtonDown += (_, e) => { start = Screen(e); from = new Point(cx, cy); header.CaptureMouse(); };
@@ -80,6 +81,8 @@ class IslandWindow : Window
         header.MouseLeftButtonUp += (_, _) =>
         {
             header.ReleaseMouseCapture();
+            // клик без перетаскивания закрепляет или открепляет
+            if ((new Point(cx, cy) - from).Length < 5) { pinned = !pinned; Expand(true); Refresh(); return; }
             var a = SystemParameters.WorkArea;
             if (cx - a.Left < 160) cx = a.Left + 120;
             if (a.Right - cx < 160) cx = a.Right - 120;
@@ -110,7 +113,7 @@ class IslandWindow : Window
         // Наведение раскрывает, уход мыши сворачивает (кроме момента набора текста)
         island.MouseEnter += (_, _) => Expand(true);
         island.MouseLeave += (_, _) => { if (Keyboard.FocusedElement is not TextBox || !IsActive) Expand(false); };
-        Deactivated += (_, _) => { if (!island.IsMouseOver) Expand(false); };
+        Deactivated += (_, _) => { if (!pinned && !island.IsMouseOver) Expand(false); };
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) => Refresh();
@@ -131,7 +134,7 @@ class IslandWindow : Window
     // Прощание и плавное исчезновение за 2 секунды
     async void Quit()
     {
-        if (closing) return;
+        if (closing || tray == null) return; // окно ещё не готово
         closing = true; hidden = false; Visibility = Visibility.Visible;
         Expand(false);
         IsHitTestVisible = false;
@@ -145,31 +148,42 @@ class IslandWindow : Window
     void Expand(bool on)
     {
         panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        island.Width = on ? 466 : 240;
+        island.Width = on ? 526 : side ? 56 : 240;
+        island.MinHeight = side ? (on ? offset + 150 : 150) : 0;
+        island.Margin = new Thickness(0, side && !on ? offset : 0, 0, 0);
+        header.Height = side && !on ? 130 : 26;
+        if (side) Refresh();
     }
 
     Point Screen(MouseEventArgs e) =>
         PresentationSource.FromVisual(this)!.CompositionTarget.TransformFromDevice.Transform(PointToScreen(e.GetPosition(this)));
 
-    // cx, cy — центр и верх свёрнутого островка; у краёв и внизу он раскрывается внутрь экрана
+    // cx, cy — точка привязки; у боковых краёв островок становится вертикальным
     void Place()
     {
         double l = SystemParameters.VirtualScreenLeft, t = SystemParameters.VirtualScreenTop;
         double r = l + SystemParameters.VirtualScreenWidth, b = t + SystemParameters.VirtualScreenHeight;
         cx = Math.Clamp(cx, l + 120, r - 120);
         cy = Math.Clamp(cy, t, b - 48);
+        side = (cx <= l + 121 || cx >= r - 121) && cy > t + 20 && cy < b - 90;
         var h = cx - l < W / 2 ? HorizontalAlignment.Left : r - cx < W / 2 ? HorizontalAlignment.Right : HorizontalAlignment.Center;
-        bool bottom = cy > t + (b - t) / 2;
+        bool bottom = !side && cy > t + (b - t) / 2;
         island.HorizontalAlignment = h;
         island.VerticalAlignment = bottom ? VerticalAlignment.Bottom : VerticalAlignment.Top;
         Left = h == HorizontalAlignment.Left ? cx - 120 : h == HorizontalAlignment.Right ? cx + 120 - W : cx - W / 2;
         Top = bottom ? cy + 46 - H : cy;
-        // внизу шапка остаётся у нижнего края
+        if (side)
+        {
+            Top = Math.Clamp(cy - H / 2, t, Math.Max(t, b - H));
+            offset = Math.Max(0, cy - 75 - Top);
+        }
         if (root.Children.IndexOf(header) != (bottom ? 1 : 0))
         {
             root.Children.Remove(header);
             root.Children.Insert(bottom ? 1 : 0, header);
         }
+        Expand(panel.Visibility == Visibility.Visible);
+        if (!side) Refresh();
     }
 
     void Refresh()
@@ -180,7 +194,9 @@ class IslandWindow : Window
         bool fullscreen = SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4;
         Visibility = hidden || fullscreen ? Visibility.Hidden : Visibility.Visible;
         var status = modules.Select(m => m.Status).LastOrDefault(s => s != null);
-        pill.Text = DateTime.Now.ToString("HH:mm") + (status == null ? "" : "   " + status);
+        pill.Text = side && panel.Visibility != Visibility.Visible
+            ? DateTime.Now.ToString("HH\nmm") + (status == null ? "" : "\n\n" + status.Split(' ')[0])
+            : (pinned ? "📌 " : "") + DateTime.Now.ToString("HH:mm") + (status == null ? "" : "   " + status);
     }
 
     ContextMenu BuildMenu()

@@ -39,13 +39,31 @@ class TimerModule : IModule
 
     void Start(int m) { total = left = TimeSpan.FromMinutes(m); end = DateTime.Now + total; Tick(); }
 
+    // Короткая надпись по центру экрана и "пик"
+    static void Expired()
+    {
+        Task.Run(() => Console.Beep(1200, 250));
+        var text = Ui.Text("⏳ Таймер истёк", 34);
+        var w = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent,
+            Topmost = true, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false,
+            SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Content = new Border { Background = Theme.Back, BorderBrush = Theme.Accent, BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(24), Padding = new Thickness(34, 18, 34, 18), Child = text }
+        };
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromSeconds(0.5)) { EasingFunction = new System.Windows.Media.Animation.QuadraticEase() };
+        fade.Completed += (_, _) => w.Close();
+        w.Show();
+        w.BeginAnimation(UIElement.OpacityProperty, fade);
+    }
+
     public void Tick()
     {
         watchText.Text = watch.Elapsed.ToString(@"hh\:mm\:ss");
         if (end != null)
         {
             left = end.Value - DateTime.Now;
-            if (left <= TimeSpan.Zero) { end = null; left = TimeSpan.Zero; SystemSounds.Exclamation.Play(); }
+            if (left <= TimeSpan.Zero) { end = null; left = TimeSpan.Zero; Expired(); }
         }
         ring.Label.Text = $"{(int)left.TotalMinutes:00}:{left.Seconds:00}";
         ring.Set(total > TimeSpan.Zero ? left / total : 0);

@@ -53,7 +53,7 @@ class CalendarModule : IModule
 
     readonly Dictionary<string, string> plans = new();
     readonly UniformGrid grid = new() { Columns = 7 };
-    readonly TextBlock month = Ui.Text("", 15), chosen = Ui.Text("", 12, Theme.Accent);
+    readonly TextBlock month = new() { Width = 170, FontSize = 15, TextAlignment = TextAlignment.Center, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center }, chosen = Ui.Text("", 12, Theme.Accent);
     readonly TextBox plan = new() { Height = 50, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
     DateTime shown = DateTime.Today, day = DateTime.Today;
     bool loading;
@@ -73,6 +73,12 @@ class CalendarModule : IModule
         view.Children.Add(Ui.Row(
             Ui.Button("‹", () => { shown = shown.AddMonths(-1); Draw(); }), month,
             Ui.Button("›", () => { shown = shown.AddMonths(1); Draw(); })));
+        var find = new TextBox { Width = 200, ToolTip = "Например: май 2027, 10 2026 или 2030. Затем Enter" };
+        find.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Find(find.Text); };
+        view.Children.Add(Ui.Row(
+            Ui.Button("« год", () => { shown = shown.AddYears(-1); Draw(); }), find,
+            Ui.Button("🔍", () => Find(find.Text)),
+            Ui.Button("год »", () => { shown = shown.AddYears(1); Draw(); })));
         view.Children.Add(grid);
         view.Children.Add(chosen);
         view.Children.Add(plan);
@@ -92,6 +98,22 @@ class CalendarModule : IModule
         plan.TextChanged += (_, _) => { if (!loading) Save(); };
         plan.LostFocus += (_, _) => Draw();
         Select(day);
+    }
+
+    void Find(string text)
+    {
+        int y = shown.Year, m = shown.Month;
+        foreach (var word in text.ToLower(Ru).Split(new[] { ' ', '.', '/' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (int.TryParse(word, out var n)) { if (n is >= 1 and <= 12) m = n; else if (n is >= 1900 and <= 2200) y = n; }
+            else
+            {
+                var i = Array.FindIndex(Ru.DateTimeFormat.MonthNames, name => name != "" && name.ToLower(Ru).StartsWith(word));
+                if (i >= 0) m = i + 1;
+            }
+        }
+        shown = new DateTime(y, m, 1);
+        Draw();
     }
 
     void Select(DateTime d)
