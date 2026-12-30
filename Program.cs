@@ -42,6 +42,7 @@ static class Program
             var app = new Application();
             app.DispatcherUnhandledException += (_, e) => { e.Handled = true; Report(e.Exception); };
             Log("Запуск");
+            Theme.Load();
             app.Run(new IslandWindow());
             Log("Обычный выход");
         }

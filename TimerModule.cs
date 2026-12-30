@@ -7,44 +7,48 @@ namespace Island;
 
 class TimerModule : IModule
 {
-    public string Title => "Таймеры";
+    public string Title => "Таймер";
     public FrameworkElement View { get; }
     public string? Status { get; private set; }
 
-    readonly TextBlock focus = Ui.Text("Помодоро: 25 минут работы, 5 отдыха", 14);
-    readonly TextBlock watchText = Ui.Text("00:00:00", 28);
+    readonly Ring ring = new();
+    readonly Wheel minutes = new(1, 180, 10);
+    readonly TextBlock watchText = Ui.Text("00:00:00", 18);
     readonly Stopwatch watch = new();
     DateTime? end;
-    bool rest;
+    TimeSpan total, left;
 
     public TimerModule()
     {
-        focus.HorizontalAlignment = watchText.HorizontalAlignment = HorizontalAlignment.Center;
         var view = new StackPanel();
-        view.Children.Add(focus);
+        view.Children.Add(Ui.Row(minutes, ring));
         view.Children.Add(Ui.Row(
-            Ui.Button("Начать фокус", () => { rest = false; end = DateTime.Now.AddMinutes(25); Tick(); }),
-            Ui.Button("Остановить", () => { end = null; focus.Text = "Помодоро остановлен"; Tick(); })));
-        view.Children.Add(watchText);
-        view.Children.Add(Ui.Row(
-            Ui.Button("Старт / пауза", () => { if (watch.IsRunning) watch.Stop(); else watch.Start(); }),
-            Ui.Button("Сбросить", () => { watch.Reset(); Tick(); })));
+            Ui.Button("Старт", () => Start(minutes.Value)),
+            Ui.Button("Пауза / дальше", () =>
+            {
+                if (end != null) { left = end.Value - DateTime.Now; end = null; }
+                else if (left > TimeSpan.Zero) end = DateTime.Now + left;
+            }),
+            Ui.Button("Сброс", () => { end = null; left = TimeSpan.Zero; Tick(); }),
+            Ui.Button("Фокус 25", () => Start(25))));
+        view.Children.Add(Ui.Row(watchText,
+            Ui.Button("Секундомер ▶ ⏸", () => { if (watch.IsRunning) watch.Stop(); else watch.Start(); }),
+            Ui.Button("↺", () => { watch.Reset(); Tick(); })));
         View = view;
     }
+
+    void Start(int m) { total = left = TimeSpan.FromMinutes(m); end = DateTime.Now + total; Tick(); }
 
     public void Tick()
     {
         watchText.Text = watch.Elapsed.ToString(@"hh\:mm\:ss");
-        Status = watch.IsRunning ? "⏱ " + watchText.Text : null;
-        if (end == null) return;
-        if (DateTime.Now >= end)
+        if (end != null)
         {
-            rest = !rest;
-            end = DateTime.Now.AddMinutes(rest ? 5 : 25);
-            SystemSounds.Exclamation.Play();
+            left = end.Value - DateTime.Now;
+            if (left <= TimeSpan.Zero) { end = null; left = TimeSpan.Zero; SystemSounds.Exclamation.Play(); }
         }
-        var left = (end.Value - DateTime.Now).ToString(@"mm\:ss");
-        focus.Text = (rest ? "Отдых " : "Фокус ") + left;
-        Status = focus.Text;
+        ring.Label.Text = $"{(int)left.TotalMinutes:00}:{left.Seconds:00}";
+        ring.Set(total > TimeSpan.Zero ? left / total : 0);
+        Status = end != null ? "⏳ " + ring.Label.Text : watch.IsRunning ? "⏱ " + watchText.Text : null;
     }
 }

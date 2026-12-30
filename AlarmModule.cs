@@ -35,7 +35,7 @@ class AlarmModule : IModule
 
     readonly List<Alarm> alarms = Load();
     readonly StackPanel list = new();
-    readonly TextBox time = new() { Text = "07:30", Width = 60, Margin = new Thickness(3), MaxLength = 5 };
+    readonly Wheel hour = new(0, 23, 7), minute = new(0, 59, 30);
     readonly TextBox label = new() { Width = 200, Margin = new Thickness(3), ToolTip = "Название" };
     readonly List<CheckBox> days = new();
 
@@ -50,7 +50,8 @@ class AlarmModule : IModule
             week.Children.Add(box);
         }
         var view = new StackPanel();
-        view.Children.Add(Ui.Row(time, label, Ui.Button("Добавить", AddFromInput)));
+        view.Children.Add(Ui.Row(hour, Ui.Text(":", 30), minute));
+        view.Children.Add(Ui.Row(label, Ui.Button("Добавить", AddFromInput)));
         view.Children.Add(week);
         view.Children.Add(Ui.Row(
             Ui.Button("Через 5 мин", () => In(5, "Таймер")),
@@ -63,11 +64,7 @@ class AlarmModule : IModule
 
     void AddFromInput()
     {
-        if (!TimeSpan.TryParseExact(time.Text.Trim(), @"h\:mm", CultureInfo.InvariantCulture, out var t))
-        {
-            MessageBox.Show("Введите время в формате ЧЧ:ММ, например 07:30");
-            return;
-        }
+        var t = new TimeSpan(hour.Value, minute.Value, 0);
         var a = new Alarm { Time = t, Label = label.Text, Days = days.Where(d => d.IsChecked == true).Select(d => (DayOfWeek)d.Tag).ToList() };
         a.Schedule();
         Add(a);
@@ -118,7 +115,7 @@ class AlarmModule : IModule
 
         var w = new Window
         {
-            Title = "Будильник", Width = 340, Height = 170, Topmost = true,
+            Title = "Будильник", Width = 340, Height = 170, Topmost = true, ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Background = new SolidColorBrush(Color.FromRgb(8, 8, 10))
         };
