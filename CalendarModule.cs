@@ -53,7 +53,7 @@ class CalendarModule : IModule
 
     readonly Dictionary<string, string> plans = new();
     readonly UniformGrid grid = new() { Columns = 7 };
-    readonly TextBlock month = new() { Width = 170, FontSize = 15, TextAlignment = TextAlignment.Center, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center }, chosen = Ui.Text("", 12, Theme.Accent);
+    readonly TextBlock month = new() { Width = 170, FontSize = 15, TextAlignment = TextAlignment.Center, Foreground = Theme.Text, VerticalAlignment = VerticalAlignment.Center }, chosen = Ui.Text("", 12, Theme.Accent);
     readonly TextBox plan = new() { Height = 50, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
     DateTime shown = DateTime.Today, day = DateTime.Today;
     bool loading;
@@ -177,7 +177,7 @@ class CalendarModule : IModule
             var text = string.Join("\n", new[] { plans.GetValueOrDefault(Key(d)), notes.GetValueOrDefault(Key(d)) }.Where(s => s != null));
             var has = text != "";
             if (has) { b.Foreground = Theme.Accent; b.FontWeight = FontWeights.Bold; }
-            if (d == DateTime.Today) b.Background = Brushes.DimGray;
+            if (d == DateTime.Today) b.Background = new SolidColorBrush(Color.FromArgb(70, 128, 128, 128));
             b.ToolTip = has ? text : "Ничего не запланировано";
             ToolTipService.SetInitialShowDelay(b, 100);
             grid.Children.Add(b);

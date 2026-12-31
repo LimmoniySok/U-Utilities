@@ -12,8 +12,8 @@ namespace Island;
 
 static class Theme
 {
-    static string FilePath => Path.Combine(Store.Dir, "settings.txt");
-    public static readonly SolidColorBrush Accent = new(), Back = new(), Card = new();
+    static string FilePath => Path.Combine(Store.Dir, "theme11.txt");
+    public static readonly SolidColorBrush Accent = new(), Back = new(), Card = new(), Text = new();
     public static readonly LinearGradientBrush Edge = new() { StartPoint = new(0, 0), EndPoint = new(1, 1) };
     public static bool Rainbow;
     public static double X = double.NaN, Y = 0;
@@ -22,7 +22,7 @@ static class Theme
 
     public static void Load()
     {
-        Accent.Color = Parse("#E8601C"); Back.Color = Parse("#1C1D20"); Card.Color = Parse("#27292D");
+        Accent.Color = Parse("#005FB8"); Back.Color = Parse("#EEF1F6"); Card.Color = Parse("#FBFCFE");
         try
         {
             var p = File.ReadAllText(FilePath).Split('|');
@@ -41,11 +41,14 @@ static class Theme
 
     public static void Apply()
     {
+        // цвет текста подбирается под фон
+        var bg = Back.Color;
+        Text.Color = bg.R * 0.3 + bg.G * 0.6 + bg.B * 0.1 > 140 ? Color.FromRgb(27, 27, 27) : Colors.White;
         Edge.GradientStops.Clear();
         Edge.RelativeTransform = Transform.Identity;
         string[] c = { "#FF0055", "#FFD000", "#00FF85", "#00C8FF", "#B400FF", "#FF0055" };
         for (int i = 0; i < c.Length; i++)
-            Edge.GradientStops.Add(new GradientStop(Rainbow ? Parse(c[i]) : Accent.Color, i / 5.0));
+            Edge.GradientStops.Add(new GradientStop(Rainbow ? Parse(c[i]) : Color.FromArgb(90, 128, 128, 128), i / 5.0));
         if (!Rainbow) return;
         var turn = new RotateTransform(0, 0.5, 0.5);
         var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(4)) { RepeatBehavior = RepeatBehavior.Forever };
@@ -115,6 +118,7 @@ class SettingsModule : IModule
                 Ui.Button("Карточки", () => { target = Theme.Card; what.Text = "Меняем: карточки"; }),
                 Ui.Button("Перелив", () => { Theme.Rainbow = !Theme.Rainbow; Theme.Apply(); Theme.Save(); })),
             what, picker,
+            Ui.Row(Ui.Button("Светлая Windows 11", () => Preset("#005FB8", "#EEF1F6", "#FBFCFE")), Ui.Button("Тёмная Windows 11", () => Preset("#0078D4", "#202020", "#2B2B2B"))),
             Ui.Row(Ui.Primary("🎄 Новогоднее оформление вкл/выкл", () => { try { Decor.Toggle(); } catch (Exception ex) { Program.Log(ex); } })),
             Ui.Row(Ui.Button("🌲 Ёлочки на панели задач", () => { try { Decor.ToggleTrees(); } catch (Exception ex) { Program.Log(ex); } })),
             Ui.Row(Ui.Primary("✨ Предложить дизайн", () =>
@@ -127,6 +131,13 @@ class SettingsModule : IModule
             })),
             Ui.Text("Папка данных: " + Store.Dir, 11, Brushes.Gray),
             Ui.Row(Ui.Button("Перенести в другую папку", Move)));
+    }
+
+    static void Preset(string accent, string back, string card)
+    {
+        Color P(string s) => (Color)ColorConverter.ConvertFromString(s);
+        Theme.Accent.Color = P(accent); Theme.Back.Color = P(back); Theme.Card.Color = P(card);
+        Theme.Apply(); Theme.Save();
     }
 
     static void Move()
@@ -179,7 +190,7 @@ class Ring : Grid
     public Ring()
     {
         Width = Height = 180;
-        Children.Add(new Ellipse { Fill = Theme.Back, Stroke = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)), StrokeThickness = 16 });
+        Children.Add(new Ellipse { Fill = Theme.Back, Stroke = new SolidColorBrush(Color.FromArgb(50, 128, 128, 128)), StrokeThickness = 16 });
         Children.Add(arc);
         Label.HorizontalAlignment = HorizontalAlignment.Center;
         Children.Add(Label);

@@ -11,7 +11,7 @@ class IslandWindow : Window
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    readonly IModule[] modules = { new MediaModule(), new AlarmModule(), new TimerModule(), new CalendarModule(), new NotesModule(), new ClickerModule(), new SettingsModule() };
+    readonly IModule[] modules = { new MediaModule(), new AlarmModule(), new TimerModule(), new CalendarModule(), new NotesModule(), new ClickerModule(), new ClipboardModule(), new ToolsModule(), new SettingsModule() };
     bool hidden, closing;
     const double W = 540, H = 700;
     bool pinned, side;
@@ -40,13 +40,13 @@ class IslandWindow : Window
             b = Ui.Button(m.Title, () =>
             {
                 content.Content = m.View;
-                foreach (var other in buttons) other.ClearValue(BackgroundProperty);
-                b.Background = Theme.Accent;
+                foreach (var other in buttons) { other.ClearValue(BackgroundProperty); other.Foreground = Theme.Text; }
+                b.Background = Theme.Accent; b.Foreground = Brushes.White;
             });
             buttons.Add(b);
             tabs.Children.Add(b);
         }
-        buttons[0].Background = Theme.Accent;
+        buttons[0].Background = Theme.Accent; buttons[0].Foreground = Brushes.White;
         content.Content = modules[0].View;
         tabs.Children.Add(Ui.Button("— Скрыть", () => Toggle()));
         DockPanel.SetDock(tabs, Dock.Left);
@@ -60,8 +60,8 @@ class IslandWindow : Window
         root.Children.Add(panel);
         island = new Border
         {
-            Background = Theme.Back, BorderBrush = Theme.Edge, BorderThickness = new Thickness(3),
-            CornerRadius = new CornerRadius(24), Padding = new Thickness(10, 6, 10, 6),
+            Background = Theme.Back, BorderBrush = Theme.Edge, BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 6),
             Width = 240, Child = root, ContextMenu = BuildMenu()
         };
 

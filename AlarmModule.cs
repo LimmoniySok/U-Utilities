@@ -99,7 +99,7 @@ class AlarmModule : IModule
             var repeat = a.Days.Count == 0 ? "один раз" : string.Join(" ", a.Days.Select(d => CultureInfo.GetCultureInfo("ru-RU").DateTimeFormat.GetShortestDayName(d)));
             var on = new CheckBox
             {
-                IsChecked = a.Enabled, Width = 290, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White,
+                IsChecked = a.Enabled, Width = 290, VerticalAlignment = VerticalAlignment.Center, Foreground = Theme.Text,
                 Content = Ui.Text($"{a.Time:hh\\:mm}  {a.Label}  ({repeat})")
             };
             on.Click += (_, _) => { a.Enabled = on.IsChecked == true; if (a.Enabled) a.Schedule(); Save(); };
