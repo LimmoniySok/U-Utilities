@@ -18,6 +18,12 @@ class Decor : FrameworkElement
 
     static string Flag => Path.Combine(Store.Dir, "decor.on");
     static Window[] windows = Array.Empty<Window>();
+    static string TreeFlag => Path.Combine(Store.Dir, "trees.on");
+    public static void ToggleTrees()
+    {
+        if (File.Exists(TreeFlag)) File.Delete(TreeFlag); else File.WriteAllText(TreeFlag, "");
+        if (windows.Length == 0 && File.Exists(TreeFlag)) Toggle();
+    }
     public static void Load() { if (File.Exists(Flag)) Show(); }
     public static void Toggle()
     {
@@ -92,40 +98,67 @@ class Decor : FrameworkElement
     {
         if (snow)
         {
+            if (File.Exists(TreeFlag))
+                for (int i = 0; 90 + i * 280 < Width; i++) Tree(g, 90 + i * 280, i % 2 == 0 ? 1 : 0.75);
             for (int c = 0; c * 6 < Width && c < pile.Length; c++)
                 if (pile[c] > 0) g.DrawEllipse(Brushes.White, null, new Point(c * 6 + 3, 121), 6, pile[c]);
             foreach (var f in flakes) g.DrawEllipse(Brushes.White, null, f, 2, 2);
             return;
         }
-        var wire = new Pen(Brushes.DarkGreen, 3);
-        Brush[] colors = { Brushes.Red, Brushes.Gold, Brushes.LimeGreen, Brushes.DeepSkyBlue, Brushes.Magenta };
-        for (int i = 0; i * 40 < Width; i++)
+        var wire = new Pen(Brushes.DarkGreen, 2);
+        for (int i = 0; i * 34 < Width; i++)
         {
-            double x = i * 40, y = i % 4 is 1 or 3 ? 10 : i % 4 == 2 ? 14 : 2;
-            double nextY = (i + 1) % 4 is 1 or 3 ? 10 : (i + 1) % 4 == 2 ? 14 : 2;
-            g.DrawLine(wire, new Point(x, y), new Point(x + 40, nextY));
-            g.DrawEllipse(colors[(i + frame) % 5], null, new Point(x, y + 8), 5, 7);
+            double x = i * 34, y = 3 + Math.Abs(i % 4 - 2) * -3 + 6, next = 3 + Math.Abs((i + 1) % 4 - 2) * -3 + 6;
+            g.DrawLine(wire, new Point(x, y), new Point(x + 34, next));
+            g.DrawEllipse(Colors[(i + frame) % 5], null, new Point(x, y + 5), 3, 4.5);
         }
-        var cane = Geometry.Parse("M 0,70 L 0,18 A 14,14 0 0 1 28,18 L 28,28");
-        foreach (var x in new[] { 40.0, Width - 80 })
-        {
-            g.PushTransform(new TranslateTransform(x, 18));
-            g.DrawGeometry(null, new Pen(Brushes.White, 9), cane);
-            g.DrawGeometry(null, new Pen(Brushes.Crimson, 9) { DashStyle = new DashStyle(new double[] { 0.7, 0.9 }, 0) }, cane);
-            g.Pop();
-        }
+        foreach (var x in new[] { 30.0, Width - 48 }) Cane(g, x, 12);
         foreach (var x in new[] { Width * 0.2, Width * 0.8 })
         {
-            g.DrawEllipse(null, new Pen(Brushes.ForestGreen, 16), new Point(x, 55), 28, 28);
-            g.DrawEllipse(null, new Pen(Brushes.DarkGreen, 14) { DashStyle = new DashStyle(new double[] { 0.3, 0.5 }, 0) }, new Point(x, 55), 28, 28);
-            g.DrawEllipse(Brushes.Red, null, new Point(x, 83), 11, 8);
+            var center = new Point(x, 30);
+            g.DrawEllipse(null, new Pen(Brushes.DarkGreen, 9), center, 15, 15);
+            g.DrawEllipse(null, new Pen(Brushes.ForestGreen, 8) { DashStyle = new DashStyle(new double[] { 0.25, 0.35 }, 0) }, center, 16, 16);
+            for (int i = 0; i < 5; i++)
+                g.DrawEllipse(Brushes.Crimson, null, new Point(x + 15 * Math.Cos(i * 1.26), 30 + 15 * Math.Sin(i * 1.26)), 2, 2);
+            g.DrawGeometry(Brushes.Red, null, Geometry.Parse(FormattableString.Invariant($"M {x},45 L {x - 10},39 L {x - 10},51 Z M {x},45 L {x + 10},39 L {x + 10},51 Z")));
         }
         for (int i = 1; i <= 4; i++)
         {
-            double x = Width * (0.25 + i * 0.1), y = 40 + i % 2 * 20;
-            g.DrawLine(new Pen(Brushes.Silver, 1), new Point(x, 8), new Point(x, y));
-            g.DrawEllipse(colors[i % 5], null, new Point(x, y + 12), 13, 13);
-            g.DrawEllipse(Brushes.White, null, new Point(x - 5, y + 7), 3, 3);
+            double x = Width * (0.25 + i * 0.1), y = 24 + i % 2 * 12;
+            g.DrawLine(new Pen(Brushes.Silver, 0.8), new Point(x, 8), new Point(x, y));
+            g.DrawRectangle(Brushes.Gold, null, new Rect(x - 2.5, y - 1, 5, 4));
+            g.DrawEllipse(Colors[i % 5], null, new Point(x, y + 9), 7, 7);
+            g.DrawEllipse(Brushes.White, null, new Point(x - 2.5, y + 6.5), 1.8, 1.8);
         }
+    }
+
+    static readonly Brush[] Colors = { Brushes.Red, Brushes.Gold, Brushes.LimeGreen, Brushes.DeepSkyBlue, Brushes.Magenta };
+
+    // Белая трость с косыми красными полосами
+    static void Cane(DrawingContext g, double x, double y)
+    {
+        var path = Geometry.Parse("M 3,44 L 3,11 A 8,8 0 0 1 19,11 L 19,16");
+        var pen = new Pen(Brushes.White, 6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var shape = path.GetWidenedPathGeometry(pen);
+        g.PushTransform(new TranslateTransform(x, y));
+        g.DrawGeometry(Brushes.White, new Pen(Brushes.Gray, 0.7), shape);
+        g.PushClip(shape);
+        for (int s = -10; s < 60; s += 9) g.DrawLine(new Pen(Brushes.Red, 4), new Point(-6, s + 10), new Point(28, s - 8));
+        g.Pop();
+        g.Pop();
+    }
+
+    // Ёлочка с гирляндой, стоит на панели задач
+    void Tree(DrawingContext g, double x, double size)
+    {
+        g.PushTransform(new TranslateTransform(x, 120));
+        g.PushTransform(new ScaleTransform(size, size));
+        g.DrawRectangle(Brushes.SaddleBrown, null, new Rect(-3, -8, 6, 8));
+        g.DrawGeometry(Brushes.ForestGreen, new Pen(Brushes.DarkGreen, 1), Geometry.Parse("M 0,-56 L 11,-39 L 5,-39 L 16,-23 L 9,-23 L 21,-7 L -21,-7 L -9,-23 L -16,-23 L -5,-39 L -11,-39 Z"));
+        Point[] lights = { new(-5, -42), new(4, -38), new(-9, -27), new(0, -25), new(9, -21), new(-14, -11), new(-4, -13), new(6, -10), new(15, -9) };
+        for (int i = 0; i < lights.Length; i++) g.DrawEllipse(Colors[(i + frame / 8) % 5], null, lights[i], 2, 2);
+        g.DrawEllipse(Brushes.Gold, null, new Point(0, -57), 4, 4);
+        g.Pop();
+        g.Pop();
     }
 }

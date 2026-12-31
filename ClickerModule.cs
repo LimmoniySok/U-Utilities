@@ -127,8 +127,8 @@ class ClickerModule : IModule
         list.Children.Add(Section("Нажатия",
             Line("Что нажимать", Capture("✎", c.Action, k => { c.Running = false; c.Action = k; })),
             Line("Клавиша вкл/выкл", Capture("✎", c.Hotkey, k => { c.Running = false; c.Hotkey = k; })),
-            Line("Значение", value),
-            Line("Режим", Ui.Button(c.PerSecond ? "раз в секунду" : "пауза, секунд", () => { c.PerSecond = !c.PerSecond; Changed(); }))));
+            Line(c.PerSecond ? "Нажатий в секунду" : "Одно нажатие раз в … секунд", value),
+            Line("Считать иначе", Ui.Button(c.PerSecond ? "в секундах паузы" : "в нажатиях за секунду", () => { c.PerSecond = !c.PerSecond; Changed(); }))));
 
         var programs = new TextBox { Text = c.Programs, ToolTip = "Имена программ через запятую. Пусто — везде" };
         programs.LostFocus += (_, _) => { if (programs.Text != c.Programs) { c.Programs = programs.Text; Changed(); } };

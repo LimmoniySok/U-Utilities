@@ -116,6 +116,7 @@ class SettingsModule : IModule
                 Ui.Button("Перелив", () => { Theme.Rainbow = !Theme.Rainbow; Theme.Apply(); Theme.Save(); })),
             what, picker,
             Ui.Row(Ui.Primary("🎄 Новогоднее оформление вкл/выкл", () => { try { Decor.Toggle(); } catch (Exception ex) { Program.Log(ex); } })),
+            Ui.Row(Ui.Button("🌲 Ёлочки на панели задач", () => { try { Decor.ToggleTrees(); } catch (Exception ex) { Program.Log(ex); } })),
             Ui.Row(Ui.Primary("✨ Предложить дизайн", () =>
             {
                 var h = Random.Shared.Next(360);
