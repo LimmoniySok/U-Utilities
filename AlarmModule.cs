@@ -54,8 +54,25 @@ class AlarmModule : IModule
             Ui.Row(label, Ui.Primary("+ Будильник", AddFromInput)),
             Ui.Row(Ui.Button("+5 мин", () => In(5, "Таймер")), Ui.Button("+15 мин", () => In(15, "Таймер")), Ui.Button("+30 мин", () => In(30, "Таймер")))));
         view.Children.Add(Ui.Card(new ScrollViewer { Content = list, MaxHeight = 110, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
+        view.Children.Add(Ui.Row(
+            Ui.Button("🎵 Своя мелодия", ChooseSound),
+            Ui.Button("Стандартная", () => { foreach (var f in Directory.Exists(Dir) ? Directory.GetFiles(Dir, "ringtone.*") : Array.Empty<string>()) File.Delete(f); })));
         View = view;
         Draw();
+    }
+
+    // Копируем в папку данных, чтобы мелодия переезжала вместе с программой
+    void ChooseSound()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Музыка|*.mp3;*.wav;*.m4a;*.wma;*.aac" };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            foreach (var f in Directory.GetFiles(Dir, "ringtone.*")) File.Delete(f);
+            File.Copy(dialog.FileName, Path.Combine(Dir, "ringtone" + Path.GetExtension(dialog.FileName)));
+        }
+        catch (Exception ex) { Program.Log(ex); MessageBox.Show(ex.Message, "U-Utilits"); }
     }
 
     void AddFromInput()
@@ -106,8 +123,12 @@ class AlarmModule : IModule
 
     void Ring(Alarm a)
     {
-        var sound = new SoundPlayer(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Media\Alarm01.wav"));
-        try { sound.PlayLooping(); } catch { SystemSounds.Exclamation.Play(); }
+        var sound = new MediaPlayer();
+        var own = Directory.GetFiles(Dir, "ringtone.*").FirstOrDefault();
+        sound.Open(new Uri(own ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Media\Alarm01.wav")));
+        sound.MediaEnded += (_, _) => { sound.Position = TimeSpan.Zero; sound.Play(); };
+        sound.MediaFailed += (_, e) => { Program.Log(e.ErrorException); SystemSounds.Exclamation.Play(); };
+        sound.Play();
 
         var w = new Window
         {
@@ -123,7 +144,7 @@ class AlarmModule : IModule
             Ui.Button("Отложить на 5 мин", () => { In(5, a.Label); w.Close(); }),
             Ui.Button("Выключить", w.Close)));
         w.Content = p;
-        w.Closed += (_, _) => { sound.Stop(); sound.Dispose(); };
+        w.Closed += (_, _) => { sound.Close(); };
         w.Show();
         w.Activate();
     }

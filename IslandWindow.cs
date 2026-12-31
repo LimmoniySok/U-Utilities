@@ -112,12 +112,12 @@ class IslandWindow : Window
 
         // Наведение раскрывает, уход мыши сворачивает (кроме момента набора текста)
         island.MouseEnter += (_, _) => Expand(true);
-        island.MouseLeave += (_, _) => { if (Keyboard.FocusedElement is not TextBox || !IsActive) Expand(false); };
         Deactivated += (_, _) => { if (!pinned && !island.IsMouseOver) Expand(false); };
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) => Refresh();
         timer.Start();
+        Loaded += (_, _) => Decor.Load();
         Refresh();
     }
 

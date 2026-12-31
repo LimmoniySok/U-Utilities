@@ -42,14 +42,14 @@ class ClickerModule : IModule
     Action<List<int>>? capture;
     readonly HashSet<int> captured = new();
     bool armed;
+    int selected;
 
     public ClickerModule()
     {
         try { if (File.Exists(FilePath)) items = JsonSerializer.Deserialize<List<Clicker>>(File.ReadAllText(FilePath))!; }
         catch (Exception ex) { Program.Log(ex); }
         var view = new StackPanel();
-        view.Children.Add(new ScrollViewer { Content = list, MaxHeight = 470, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        view.Children.Add(Ui.Row(Ui.Primary("+ Ещё кликер (копия последнего)", () => Copy(items.LastOrDefault()))));
+        view.Children.Add(list);
         View = view;
         Draw();
         var timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(15) };
@@ -59,6 +59,7 @@ class ClickerModule : IModule
 
     void Copy(Clicker? c)
     {
+        selected = items.Count;
         items.Add(c == null ? new() : new() { Action = new(c.Action), Hotkey = new(c.Hotkey), Programs = c.Programs, Value = c.Value, PerSecond = c.PerSecond });
         Changed();
     }
@@ -88,39 +89,69 @@ class ClickerModule : IModule
         return b;
     }
 
+    static Grid Line(string label, UIElement control)
+    {
+        var g = new Grid { Margin = new Thickness(2) };
+        g.Children.Add(Ui.Text(label));
+        ((FrameworkElement)control).HorizontalAlignment = HorizontalAlignment.Right;
+        g.Children.Add(control);
+        return g;
+    }
+
+    static Border Section(string title, params UIElement[] rows) =>
+        Ui.Card(new UIElement[] { Ui.Text(title, 16), new Separator { Opacity = 0.2 } }.Concat(rows).ToArray());
+
     void Draw()
     {
         list.Children.Clear();
-        foreach (var c in items)
+        selected = Math.Clamp(selected, 0, Math.Max(0, items.Count - 1));
+        var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        for (int i = 0; i < items.Count; i++)
         {
-            var programs = new TextBox { Text = c.Programs, Width = 210, ToolTip = "Имена программ через запятую. Пусто — везде" };
-            programs.LostFocus += (_, _) => { if (programs.Text != c.Programs) { c.Programs = programs.Text; Changed(); } };
-            var pick = Ui.Button("+ Программа", () => { });
-            pick.Click += (_, _) =>
-            {
-                var menu = new ContextMenu();
-                foreach (var p in Process.GetProcesses().Where(p => p.MainWindowHandle != IntPtr.Zero).Select(p => p.ProcessName).Distinct().Order())
-                {
-                    var item = new MenuItem { Header = p };
-                    item.Click += (_, _) => { c.Programs = c.Programs == "" ? p : c.Programs + ", " + p; Changed(); };
-                    menu.Items.Add(item);
-                }
-                menu.IsOpen = true;
-            };
-            var value = new TextBox { Text = c.Value.ToString(), Width = 55 };
-            value.LostFocus += (_, _) =>
-            {
-                if (double.TryParse(value.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 && v != c.Value) { c.Value = v; Changed(); }
-                else value.Text = c.Value.ToString();
-            };
-            var toggle = c.Running ? Ui.Button("■ Стоп", () => { c.Running = false; Draw(); }) : Ui.Primary("▶ Старт через 3 с", () => Start(c, 3));
-            list.Children.Add(Ui.Card(
-                Capture("Нажимать", c.Action, k => { c.Running = false; c.Action = k; }),
-                Capture("Вкл/выкл", c.Hotkey, k => { c.Running = false; c.Hotkey = k; }),
-                Ui.Row(programs, pick),
-                Ui.Row(value, Ui.Button(c.PerSecond ? "раз в секунду" : "секунд между нажатиями", () => { c.PerSecond = !c.PerSecond; Changed(); })),
-                Ui.Row(toggle, Ui.Button("Копия", () => Copy(c)), Ui.Button("✕", () => { c.Running = false; items.Remove(c); Changed(); }))));
+            int n = i;
+            var tab = Ui.Button($"Кликер {i + 1}" + (items[i].Running ? " ●" : ""), () => { selected = n; Draw(); });
+            if (i == selected) tab.Background = Theme.Accent;
+            tabs.Children.Add(tab);
         }
+        tabs.Children.Add(Ui.Button("+", () => Copy(items.LastOrDefault())));
+        list.Children.Add(tabs);
+        if (items.Count == 0) return;
+        var c = items[selected];
+
+        var value = new TextBox { Text = c.Value.ToString(), Width = 70 };
+        value.LostFocus += (_, _) =>
+        {
+            if (double.TryParse(value.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 && v != c.Value) { c.Value = v; Changed(); }
+            else value.Text = c.Value.ToString();
+        };
+        list.Children.Add(Section("Нажатия",
+            Line("Что нажимать", Capture("✎", c.Action, k => { c.Running = false; c.Action = k; })),
+            Line("Клавиша вкл/выкл", Capture("✎", c.Hotkey, k => { c.Running = false; c.Hotkey = k; })),
+            Line("Значение", value),
+            Line("Режим", Ui.Button(c.PerSecond ? "раз в секунду" : "пауза, секунд", () => { c.PerSecond = !c.PerSecond; Changed(); }))));
+
+        var programs = new TextBox { Text = c.Programs, ToolTip = "Имена программ через запятую. Пусто — везде" };
+        programs.LostFocus += (_, _) => { if (programs.Text != c.Programs) { c.Programs = programs.Text; Changed(); } };
+        var pick = Ui.Button("+ Выбрать", () => { });
+        pick.Click += (_, _) =>
+        {
+            var menu = new ContextMenu();
+            foreach (var p in Process.GetProcesses().Where(p => p.MainWindowHandle != IntPtr.Zero).Select(p => p.ProcessName).Distinct().Order())
+            {
+                var item = new MenuItem { Header = p };
+                item.Click += (_, _) => { c.Programs = c.Programs == "" ? p : c.Programs + ", " + p; Changed(); };
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        };
+        list.Children.Add(Section("Целевое окно", Line(c.Programs == "" ? "Любое окно" : "Только выбранные", pick), programs));
+
+        var run = c.Running ? Ui.Primary("ВКЛ", () => { c.Running = false; Draw(); }) : Ui.Button("ВЫКЛ", () => Start(c, 3));
+        run.MinWidth = 90;
+        list.Children.Add(Section(c.Running ? "Кликер включён" : "Кликер выключен",
+            Line("Запуск (кнопкой через 3 с)", run),
+            Ui.Text($"{Name(c.Hotkey)} → {Name(c.Action)} • {c.Value} {(c.PerSecond ? "в сек" : "сек пауза")}", 11, Brushes.Gray)));
+        list.Children.Add(Ui.Row(Ui.Button("Копия", () => Copy(c)), Ui.Button("Удалить", () => { c.Running = false; items.Remove(c); Changed(); })));
     }
 
     void Start(Clicker c, double delay)

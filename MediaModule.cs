@@ -20,6 +20,43 @@ class MediaModule : IModule
     GlobalSystemMediaTransportControlsSessionManager? manager;
     string lastTrack = "";
     bool busy, syncing;
+    readonly StackPanel mixer = new();
+    string mixerKey = "";
+
+    // Строки пересоздаются только когда меняется список приложений
+    void Mixer()
+    {
+        if (!View.IsVisible) return;
+        try
+        {
+            var apps = Volume.Apps();
+            var key = string.Join(",", apps.Select(a => a.Pid));
+            if (key == mixerKey) return;
+            mixerKey = key;
+            mixer.Children.Clear();
+            foreach (var (pid, app) in apps)
+            {
+                var name = "Системные звуки";
+                if (pid != 0)
+                    try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); name = p.ProcessName; }
+                    catch { continue; }
+                app.GetVolume(out var level);
+                app.GetMute(out var muted);
+                var slider = new Slider { Maximum = 1, Value = level, Width = 150, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
+                slider.ValueChanged += (_, e) => { try { app.SetVolume((float)e.NewValue, IntPtr.Zero); } catch (Exception ex) { Program.Log(ex); } };
+                Button mute = null!;
+                mute = Ui.Button(muted ? "🔇" : "🔊", () =>
+                {
+                    try { muted = !muted; app.SetMute(muted, IntPtr.Zero); mute.Content = muted ? "🔇" : "🔊"; }
+                    catch (Exception ex) { Program.Log(ex); }
+                });
+                var label = Ui.Text(name);
+                label.Width = 120;
+                mixer.Children.Add(Ui.Row(label, slider, mute));
+            }
+        }
+        catch (Exception ex) { Program.Log(ex); mixerKey = ""; }
+    }
     readonly Slider volume = new() { Minimum = 0, Maximum = 1, Width = 260, Margin = new Thickness(8), IsMoveToPointEnabled = true };
 
     public MediaModule()
@@ -41,6 +78,7 @@ class MediaModule : IModule
             try { Volume.Set((float)e.NewValue); } catch (Exception ex) { Program.Log(ex); }
         };
         view.Children.Add(Ui.Row(Ui.Text("Громкость"), volume));
+        view.Children.Add(Ui.Card(Ui.Text("Громкость приложений"), new ScrollViewer { Content = mixer, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }));
         View = view;
     }
 
@@ -82,6 +120,7 @@ class MediaModule : IModule
 
     public async void Tick()
     {
+        Mixer();
         if (busy) return;
         busy = true;
         syncing = true;

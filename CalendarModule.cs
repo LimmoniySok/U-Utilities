@@ -97,7 +97,36 @@ class CalendarModule : IModule
         View = view;
         plan.TextChanged += (_, _) => { if (!loading) Save(); };
         plan.LostFocus += (_, _) => Draw();
+        view.IsVisibleChanged += (_, _) => { if (view.IsVisible) Select(day); };
         Select(day);
+    }
+
+    // Дата в названии или первой строке заметки: "10 января" или "10 января 2024"
+    static Dictionary<string, string> NoteDates()
+    {
+        var found = new Dictionary<string, string>();
+        var dir = Path.Combine(Store.Dir, "notes");
+        if (!Directory.Exists(dir)) return found;
+        var months = Ru.DateTimeFormat.MonthGenitiveNames.Take(12).ToArray();
+        foreach (var file in Directory.GetFiles(dir, "*.txt"))
+        {
+            try
+            {
+                var note = Path.GetFileNameWithoutExtension(file);
+                var head = note + "\n" + File.ReadLines(file).FirstOrDefault();
+                var m = System.Text.RegularExpressions.Regex.Match(head.ToLower(Ru), @"\b(\d{1,2})\s+(" + string.Join("|", months.Select(x => x.ToLower(Ru))) + @")(\s+(\d{4}))?");
+                if (!m.Success) continue;
+                int d = int.Parse(m.Groups[1].Value), mon = Array.FindIndex(months, x => x.ToLower(Ru) == m.Groups[2].Value) + 1;
+                var created = File.GetCreationTime(file).Date;
+                int y = m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : created.Year;
+                if (!m.Groups[4].Success && new DateTime(y, mon, 1).AddDays(d - 1) < created) y++;
+                if (y is < 1 or > 9999 || d < 1 || d > DateTime.DaysInMonth(y, mon)) continue;
+                var key = Key(new DateTime(y, mon, d));
+                found[key] = (found.TryGetValue(key, out var old) ? old + "\n" : "") + "📝 " + note;
+            }
+            catch (Exception ex) { Program.Log(ex); }
+        }
+        return found;
     }
 
     void Find(string text)
@@ -121,7 +150,7 @@ class CalendarModule : IModule
         day = d; loading = true;
         plan.Text = plans.GetValueOrDefault(Key(d), "");
         loading = false;
-        chosen.Text = "Планы на " + d.ToString("d MMMM, dddd", Ru);
+        chosen.Text = "Планы на " + d.ToString("d MMMM, dddd", Ru) + (NoteDates().TryGetValue(Key(d), out var linked) ? "  " + linked : "");
         Draw();
     }
 
@@ -137,6 +166,7 @@ class CalendarModule : IModule
     {
         month.Text = shown.ToString("MMMM yyyy", Ru);
         grid.Children.Clear();
+        var notes = NoteDates();
         var first = new DateTime(shown.Year, shown.Month, 1);
         for (int i = 0; i < ((int)first.DayOfWeek + 6) % 7; i++) grid.Children.Add(new Border());
         for (int i = 0; i < DateTime.DaysInMonth(shown.Year, shown.Month); i++)
@@ -144,7 +174,8 @@ class CalendarModule : IModule
             var d = first.AddDays(i);
             var b = Ui.Button(d.Day.ToString(), () => Select(d));
             b.Margin = new Thickness(1);
-            var has = plans.TryGetValue(Key(d), out var text);
+            var text = string.Join("\n", new[] { plans.GetValueOrDefault(Key(d)), notes.GetValueOrDefault(Key(d)) }.Where(s => s != null));
+            var has = text != "";
             if (has) { b.Foreground = Theme.Accent; b.FontWeight = FontWeights.Bold; }
             if (d == DateTime.Today) b.Background = Brushes.DimGray;
             b.ToolTip = has ? text : "Ничего не запланировано";
